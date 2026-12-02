@@ -20,7 +20,7 @@ One file, no dependencies, no build step.
 Add one line to your page:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/satiyap/skimbots@v0.1.0/skimbots.js" defer></script>
+<script src="https://cdn.jsdelivr.net/gh/satiyap/skimbots@v0.2.0/skimbots.js" defer></script>
 ```
 
 Or copy `skimbots.js` next to your page and use `src="skimbots.js"`.
@@ -38,6 +38,7 @@ On the script tag:
 | `data-root="article"` | CSS selector for the content the bots should read |
 | `data-stay="30"` | seconds each bot stays before it leaves |
 | `data-accent="#e11d48"` | colour of the scanning light |
+| `data-look="saucer"` | which bot you get (see Looks). Default: two different ones at random |
 
 On any element in your page:
 
@@ -48,7 +49,24 @@ On any element in your page:
 | `data-cb-skip` | bots leave it, and everything in it, alone |
 
 In the URL: `#nobots` switches them off, `#debug` draws where they can walk, `#warp=120` changes how
-long they stay.
+long they stay, and a look name such as `#saucer` picks the bots for that visit.
+
+## Looks
+
+There are eight bots. Each visit gets two different ones at random unless you pick.
+
+| Name | What turns up |
+|---|---|
+| `slim` | a thin humanoid with a blank black faceplate |
+| `boxy` | a square-headed robot with an antenna and a smile |
+| `roller` | a capsule with one big eye, balanced on one wheel |
+| `crab` | a low pod on four spindly legs |
+| `sparkle` | the four-pointed AI sparkle with legs. The little star beside it does the scanning |
+| `saucer` | a flying saucer that hovers over the text and reads from underneath |
+| `brain` | a brain in a jar, on legs. It has eyes |
+| `cursor` | the mouse pointer, with arms and legs |
+
+Try one on the demo: https://satiyap.github.io/skimbots/#brain
 
 ## How it works
 

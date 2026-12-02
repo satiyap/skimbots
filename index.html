@@ -185,17 +185,18 @@ Allow: /               # hello? anyone?</pre>
     <h3>Put them on your own page</h3>
     <p>What this is for: nothing useful. It doesn't collect anything and it doesn't send anything anywhere. I made it to wind up whoever wanders onto your site, by having a small robot eat the sentence they were in the middle of.</p>
     <p>It's one file. Add this line to your page:</p>
-    <pre>&lt;script src="https://cdn.jsdelivr.net/gh/satiyap/skimbots@v0.1.0/skimbots.js" defer&gt;&lt;/script&gt;</pre>
+    <pre>&lt;script src="https://cdn.jsdelivr.net/gh/satiyap/skimbots@v0.2.0/skimbots.js" defer&gt;&lt;/script&gt;</pre>
     <p>If you'd rather host it yourself, grab <a href="skimbots.js">skimbots.js</a> and point the script tag at your copy. The source is on <a href="https://github.com/satiyap/skimbots">GitHub</a>.</p>
     <p>It works out where your content is, borrows the page's colours, and keeps out of your nav, footer, forms and code blocks. Once both bots have left it cleans up after itself.</p>
     <dl>
       <dt>data-root="article"</dt><dd>On the script tag: a CSS selector for the content the bots should read.</dd>
       <dt>data-stay="30"</dt><dd>On the script tag: seconds each bot stays before it leaves.</dd>
       <dt>data-accent="#e11d48"</dt><dd>On the script tag: the colour of the scanning light.</dd>
+      <dt>data-look="saucer"</dt><dd>On the script tag: which bot you get. There are eight: slim, boxy, roller, crab, sparkle, saucer, brain, cursor. Leave it off and each visit gets two different ones at random.</dd>
       <dt>data-cb-ledge</dt><dd>On any element: bots may stand on its top edge.</dd>
       <dt>data-cb-dissolve</dt><dd>On any element: a scan may dissolve it like a word.</dd>
       <dt>data-cb-skip</dt><dd>On any element: bots leave it, and everything in it, alone.</dd>
-      <dt>#nobots &nbsp; #debug &nbsp; #warp=120</dt><dd>In the URL: switch them off, show where they can walk, or change how long they stay.</dd>
+      <dt>#nobots &nbsp; #debug &nbsp; #warp=120 &nbsp; #brain</dt><dd>In the URL: switch them off, show where they can walk, change how long they stay, or pick the bots for this visit.</dd>
     </dl>
   </section>
 </main>

@@ -13,10 +13,13 @@
                            else its only <article>, else <body>.
      data-stay="30"        seconds each bot stays before leaving.
      data-accent="#e11d48" colour of the scanning light.
+     data-look="saucer"    which bots: slim, boxy, roller, crab, sparkle, saucer, brain or cursor.
+                           Default: mix, a different one for each bot, picked at random.
    Opt-in hooks in your markup:
      data-cb-ledge         an element whose top edge bots may stand on (a chart bar, a card).
      data-cb-dissolve      an element a scan may dissolve like a word (otherwise pictures only blur).
      data-cb-skip          an element (and everything in it) the bots must leave alone.
+   URL: #boxy, #saucer, #mix and so on does the same for one visit.
    URL switches: #nobots (off), #debug (draw the walkable surfaces), #warp=N (stay N seconds).
 
    Progressive enhancement only: nothing here is needed to read the page, and any failure leaves the
@@ -64,7 +67,27 @@
   };
 
   const G = 1100, SPEED = 30, S = 1.45; // S: bot scale (the bot is drawn in its own local units)
-  const NECK = 36 * S, TOP = 47 * S, SHELL = '#eceae6', SHADE = '#b4b0a9', HALO = 2.4, HIPY = -20.4;
+  // looks: top = height, shx/shy = shoulder, two = a shoulder each side, hip = [x, y] of stick legs, eye = height of the face
+  const LOOKS = {
+    slim:    { top: 47, shx: 0.6,  shy: -33.4, eye: -40.6 },
+    boxy:    { top: 50, shx: 7.9,  shy: -22,   eye: -35, two: 1, stick: 1, hip: [3.6, -9.5] },
+    roller:  { top: 40, shx: 0.5,  shy: -20,   eye: -30, stick: 1 },
+    crab:    { top: 27, shx: 2,    shy: -19,   eye: -15, stick: 1 },
+    sparkle: { top: 46, shx: 11.5, shy: -27,   eye: -28, two: 1, stick: 1, hip: [1.3, -12.5], star: [13, -42] }, // star: the little one that hovers beside it and does the scanning
+  };
+  Object.assign(LOOKS, { // emit: where the scanning light comes from when it is not a hand
+    saucer: { top: 34, shx: 9,    shy: -12, eye: -20, two: 1, stick: 1, noArms: 1, emit: f => [0, -3 - hov(f)] },
+    brain:  { top: 44, shx: 4,    shy: -22, eye: -26, two: 1, stick: 1, noArms: 1, hip: [3.2, -10.5], emit: () => [6.5, -42] },
+    cursor: { top: 46, shx: 6,    shy: -24, eye: -30, stick: 1, hip: [1.6, -13], emit: () => [13.2, -44] },
+  });
+  const hov = f => (f.hov ?? 1) * (14 + Math.sin(T * 3 + f.blink) * 1.3); // how high the saucer floats above its landing point
+  for (const k in LOOKS) LOOKS[k].name = k;
+  const LOOK = (opt.look || (location.hash.match(new RegExp('(?:^#|[#&])(?:look=)?(' + Object.keys(LOOKS).join('|') + '|mix)\\b')) || [0, 'mix'])[1]).toLowerCase();
+  const lookOrder = Object.keys(LOOKS).sort(() => Math.random() - 0.5);
+  let lookN = 0; // mix (the default, and the fallback for a name it doesn't know): every bot gets a different one
+  const lk = f => f.L || (f.L = LOOKS[LOOK] || LOOKS[lookOrder[lookN++ % lookOrder.length]]);
+  const top = f => lk(f).top * S, neck = f => Math.min(36, lk(f).top - 8) * S;
+  const SHELL = '#eceae6', SHADE = '#b4b0a9', HALO = 2.4, HIPY = -20.4;
   const root = document.documentElement, body = document.body;
   let AI = '225,29,72';
   const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -525,21 +548,23 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
     return { left: b.l - scrollX, right: b.l + b.w - scrollX, top: b.t - scrollY, bottom: b.t + b.h - scrollY };
   }
   // the scanning arm: angle from straight down (+ = forward) that points the near arm at what is being read
-  const SHX = 0.6, SHY = -33.4, ARM = 14.8;
+  const ARM = 14.8;
   const aimAt = f => {
     const el = f.run && f.run[f.ri]; // the word span, chart bar or picture being read
     if (!el) return f.aim ?? 1.25;
     const r = target(f, el);
     const lx = ((r.left + r.right) / 2 + scrollX - f.x) / (f.dir * S), ly = ((r.top + r.bottom) / 2 + scrollY - f.y) / S;
-    return Math.atan2(Math.max(2, lx - SHX), ly - SHY); // never reaching behind its own back
+    return Math.atan2(Math.max(2, lx - lk(f).shx), ly - lk(f).shy); // never reaching behind its own back
   };
-  const hand = f => { // the palm of the outstretched arm, in page px: where the scanning light comes from
-    const a = f.aim ?? 1.25, dx = SHX + Math.sin(a) * ARM, dy = SHY + Math.cos(a) * ARM - HIPY, c = Math.cos(f.lean), n = Math.sin(f.lean);
+  const starAt = f => [lk(f).star[0] + Math.sin(T * 2.1 + f.blink) * 0.9, lk(f).star[1] + Math.sin(T * 3.3 + f.blink) * 1.3];
+  const hand = f => { // the palm of the outstretched arm (or the hovering star), in page px: where the scanning light comes from
+    const st = lk(f).star ? starAt(f) : lk(f).emit && lk(f).emit(f), a = f.aim ?? 1.25;
+    const dx = st ? st[0] : lk(f).shx + Math.sin(a) * ARM, dy = (st ? st[1] : lk(f).shy + Math.cos(a) * ARM) - HIPY, c = Math.cos(f.lean), n = Math.sin(f.lean);
     const x = dx * c - dy * n, y = HIPY + dx * n + dy * c, C = Math.cos(f.tilt), N = Math.sin(f.tilt);
     return { x: f.x + f.dir * S * (x * C - y * N), y: f.y + S * (x * N + y * C) };
   };
   const eye = f => { // the light on the faceplate, in page px (upper body leans about the hip, whole body tilts in the air)
-    const dx = 4.3, dy = -40.6 - HIPY, c = Math.cos(f.lean), n = Math.sin(f.lean);
+    const dx = 4.3, dy = lk(f).eye - HIPY, c = Math.cos(f.lean), n = Math.sin(f.lean);
     const x = dx * c - dy * n, y = HIPY + dx * n + dy * c, C = Math.cos(f.tilt), N = Math.sin(f.tilt);
     return { x: f.x + f.dir * S * (x * C - y * N), y: f.y + S * (x * N + y * C) };
   };
@@ -813,7 +838,7 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
   // ---------- 4. drawing ----------
   // drawing helpers: every part is drawn twice, first as a paper-coloured halo so the bot
   // stays readable on top of dark letters, then for real
-  let halo = false;
+  let halo = false, STICKY = false; // STICKY: the bot being drawn has stick limbs and thicker outlines
   const path = pts => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); };
   const seg = (a, b, w, color) => { path([a, b]); ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke(); };
   function limb(a, b, w, color) { // a capsule: shell colour with a thin dark outline
@@ -822,8 +847,9 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
   }
   function plate(color) { // fill + outline the current path
     if (halo) { ctx.strokeStyle = PAPER; ctx.lineWidth = HALO + 0.65; ctx.stroke(); return; }
-    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 0.65; ctx.stroke();
+    ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = STICKY ? 1.1 : 0.65; ctx.lineJoin = 'round'; ctx.stroke();
   }
+  const stick = (a, b, w) => { ctx.lineCap = 'round'; seg(a, b, halo ? w + HALO : w, halo ? PAPER : INK); ctx.lineCap = 'butt'; };
   function joint(x, y, r) { if (halo) return; ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
   function rrect(x, y, w, h, r) { // roundRect is missing before Safari 16 / Firefox 112
     ctx.beginPath();
@@ -843,6 +869,7 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
   function drawBot(f) {
     const st = f.state, scanning = !!f.run && (st === 'scan' || st === 'held'), grounded = (st === 'walk' || st === 'scan' || st === 'exit' || st === 'depart') && !!f.plat;
     const flying = st === 'jet' || st === 'liftoff' || st === 'warp';
+    const K = lk(f), OWN = !!(K.star || K.emit); STICKY = !!K.stick;
     const run = st === 'exit', g = f.gait, red = `rgb(${AI})`, TAU = Math.PI * 2;
     const groundAt = lx => { // height of the real ink under a foot, in local units
       if (!grounded) return 0;
@@ -871,30 +898,59 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
         ax = (i ? -2.4 : 2.6) + tr; ay = i ? -1.6 : -3.4;
         a = st === 'held' ? (i ? -0.25 : 0.3) + tr * 0.05 : (i ? -1 : 1) * 2.5; b = 0.35;
       }
-      if (scanning && i === 0) { a = f.aim; b = 0; } // near arm held out straight, palm toward what it is reading
+      if (scanning && i === 0 && !OWN) { a = f.aim; b = 0; } // near arm held out straight, palm toward what it is reading
       const bob = grounded ? Math.abs(Math.sin(c * TAU)) * 0.5 * g : 0;
-      legs.push({ hip: [0, HIPY + bob], k: ik(0, HIPY + bob, ax, ay, 10.2, 9.8, 1) });
-      const sh = [0.6, -33.4], el = [sh[0] + Math.sin(a) * 7.6, sh[1] + Math.cos(a) * 7.6];
+      legs.push({ side: i ? -1 : 1, hip: [0, HIPY + bob], k: ik(0, HIPY + bob, ax, ay, 10.2, 9.8, 1) });
+      const sh = [K.two && i ? -K.shx : K.shx, K.shy], el = [sh[0] + Math.sin(a) * 7.6, sh[1] + Math.cos(a) * 7.6];
       arms.push({ sh, el, hand: [el[0] + Math.sin(a + b) * 7.2, el[1] + Math.cos(a + b) * 7.2] });
     }
     const leaned = fn => { ctx.save(); ctx.translate(0, HIPY); ctx.rotate(f.lean); ctx.translate(0, -HIPY); fn(); ctx.restore(); };
     const leg = (l, color) => {
       const [kx, ky, ex, ey] = l.k;
+      if (K.hip) { // a thin stick leg each side, and a flat foot
+        const ax = ex * 0.5 + l.side * 3.6;
+        stick([l.side * K.hip[0], K.hip[1]], [ax, ey], 1.7);
+        if (!halo) { rrect(ax - 2.7, ey - 0.5, 5.4, 2.3, 1); ctx.fillStyle = INK; ctx.fill(); }
+        return;
+      }
       limb(l.hip, [kx, ky], 3.4, color); limb([kx, ky], [ex, ey], 2.7, color); joint(kx, ky, 1.6);
       path([[ex - 1.5, ey + 1.8], [ex + 4.3, ey + 1.8], [ex + 3.9, ey + 0.5], [ex + 1.3, ey - 1.1], [ex - 1.4, ey - 1.1]]); ctx.closePath();
       plate(INK); // boot
     };
     const arm = (m, color) => {
-      limb(m.sh, m.el, 2.6, color); limb(m.el, m.hand, 2.2, color); joint(m.el[0], m.el[1], 1.35);
+      if (K.stick) { stick(m.sh, m.el, 1.6); stick(m.el, m.hand, 1.6); }
+      else { limb(m.sh, m.el, 2.6, color); limb(m.el, m.hand, 2.2, color); joint(m.el[0], m.el[1], 1.35); }
       if (halo) return;
       ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(m.hand[0], m.hand[1], 1.5, 0, TAU); ctx.fill(); // hand
-      if (scanning && m === arms[0]) { // the palm emitter, lit while it reads (soft discs instead of shadowBlur)
+      if (scanning && m === arms[0] && !OWN) { // the palm emitter, lit while it reads (soft discs instead of shadowBlur)
         const [hx, hy] = m.hand, rr = 1.25 + 0.25 * Math.sin(T * 14);
         ctx.fillStyle = `rgba(${AI},.15)`; ctx.beginPath(); ctx.arc(hx, hy, rr + 3.2, 0, TAU); ctx.fill();
         ctx.fillStyle = `rgba(${AI},.3)`; ctx.beginPath(); ctx.arc(hx, hy, rr + 1.4, 0, TAU); ctx.fill();
         ctx.fillStyle = red; ctx.beginPath(); ctx.arc(hx, hy, rr, 0, TAU); ctx.fill();
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, 0.5, 0, TAU); ctx.fill();
       }
+    };
+    const boxy = () => { // box body with a red chest panel, box head with two eyes, a smile and an antenna
+      stick([0, -25], [0, -28], 1.7);                                                      // neck
+      stick([0, -41.5], [0, -45.6], 1.2);                                                    // antenna
+      rrect(-7.5, -25.5, 15, 16.5, 2.6); plate(SHELL);
+      rrect(-11, -41.5, 22, 14.5, 3.4); plate(SHELL);
+      if (halo) return;
+      const pulse = 0.6 + 0.4 * Math.sin(T * 2.2 + f.blink), look = 1.1; // features sit a little toward where it is heading
+      ctx.fillStyle = `rgba(${AI},${0.55 + 0.45 * pulse})`;
+      rrect(-3.1, -21.2, 6.2, 6.2, 1.9); ctx.fill();                                       // chest panel
+      ctx.fillStyle = `rgba(${AI},.2)`; ctx.beginPath(); ctx.arc(0, -47, 3 + pulse, 0, TAU); ctx.fill();
+      ctx.fillStyle = red; ctx.beginPath(); ctx.arc(0, -47, 1.8, 0, TAU); ctx.fill();    // antenna light
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.stroke();
+      const shut = (T * 0.6 + f.blink) % 5 < 0.13 || st === 'held';
+      for (const sx of [-4.3, 4.3]) {
+        if (shut) seg([sx + look - 1.4, -35.4], [sx + look + 1.4, -35.4], 1, INK);
+        else { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(sx + look, -35.6, 1.45, 0, TAU); ctx.fill(); }
+      }
+      ctx.beginPath(); ctx.lineCap = 'round';
+      if (scanning) ctx.arc(look, -31.2, 1.3, 0, TAU);                                     // an 'o' while it reads
+      else ctx.arc(look, -33.6, 3, 0.2 * Math.PI, 0.8 * Math.PI);                        // otherwise a smile
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.stroke(); ctx.lineCap = 'butt';
     };
     const torso = () => {
       path([[-2.4, -22.6], [2.6, -22.6], [2.9, -18.6], [-2.5, -18.6]]); ctx.closePath(); plate(INK);          // pelvis
@@ -916,6 +972,124 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
       ctx.fillStyle = '#ffd9a0'; path([[-1.2, 0.5], [2.3, 0.5], [0.5 + j * 0.5, 0.5 + len * 0.55]]); ctx.fill();
       ctx.restore();
     }
+    const pulse = 0.6 + 0.4 * Math.sin(T * 2.2 + f.blink), shut = (T * 0.6 + f.blink) % 5 < 0.13 || st === 'held';
+    const disc = (x, y, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+    const lens = (x, y, r) => { // one big camera eye with a red iris
+      disc(x, y, r, INK);
+      if (shut) return seg([x - r * 0.6, y], [x + r * 0.6, y], 0.9, SHELL);
+      disc(x + r * 0.15, y, r * 0.5, `rgba(${AI},${0.5 + 0.5 * pulse})`); disc(x + r * 0.35, y - r * 0.25, r * 0.16, '#fff');
+    };
+    const roller = () => { // a capsule balanced on one wheel, with a single eye
+      ctx.beginPath(); ctx.arc(0, -5, 5, 0, TAU); plate(INK);
+      if (!halo) {
+        disc(0, -5, 3, SHELL);
+        for (let k = 0; k < 3; k++) { const a = f.roll / (5 * S) + k * TAU / 3; seg([0, -5], [Math.cos(a) * 3, -5 + Math.sin(a) * 3], 0.8, INK); }
+        disc(0, -5, 1, INK);
+      }
+      stick([0, -5], [0, -13.5], 1.9);
+      leaned(() => {
+        rrect(-8.5, -38, 17, 25, 8.5); plate(SHELL);
+        if (halo) return;
+        seg([-8.5, -22], [8.5, -22], 0.8, INK);
+        disc(-3.4, -17.6, 1, `rgba(${AI},${0.4 + 0.6 * pulse})`);
+        lens(2.6, -30, 5.2);
+      });
+    };
+    const crab = () => { // a low pod on four spindly legs that feel for the letters under them
+      for (let j = 0; j < 4; j++) {
+        const side = j < 2 ? -1 : 1, out = j % 2, p = f.roll / (7 * S) + j * 1.9;
+        const fx = side * (6.5 + out * 6) + Math.sin(p) * 2 * g;
+        const fy = grounded ? groundAt(fx) - Math.max(0, Math.cos(p)) * 2.4 * g : -1 - out * 2 + Math.sin(T * 9 + j) * 0.8;
+        const knee = [side * (9 + out * 5.5), grounded ? -20 - out * 2.5 : -8 + out * 2];
+        stick([side * 6, -14], knee, 1.5); stick(knee, [fx, fy], 1.5);
+      }
+      leaned(() => {
+        stick([-3, -20.5], [-5.5, -25.5], 1.1); stick([1, -21], [1.5, -26.5], 1.1);
+        ctx.beginPath(); ctx.ellipse(0, -15, 10.5, 6.6, 0, 0, TAU); plate(SHELL);
+        if (halo) return;
+        disc(-5.5, -25.5, 1.1, red); disc(1.5, -26.5, 1.1, red);
+        ctx.beginPath(); ctx.ellipse(0, -15, 10.5, 6.6, 0, 0.15 * Math.PI, 0.85 * Math.PI); ctx.strokeStyle = INK; ctx.lineWidth = 0.7; ctx.stroke();
+        lens(4.6, -16, 3.7);
+      });
+    };
+    const sparkle = () => { // the four-pointed "AI" sparkle, grown legs
+      const star = (cx, cy, r, w) => {
+        ctx.beginPath(); ctx.moveTo(cx, cy - r);
+        ctx.quadraticCurveTo(cx + w, cy - w, cx + r, cy); ctx.quadraticCurveTo(cx + w, cy + w, cx, cy + r);
+        ctx.quadraticCurveTo(cx - w, cy + w, cx - r, cy); ctx.quadraticCurveTo(cx - w, cy - w, cx, cy - r); ctx.closePath();
+      };
+      star(0, -27, 16.5, 3.6); plate(red);
+      const [qx, qy] = starAt(f), lit = scanning ? 1.5 + 0.5 * Math.sin(T * 14) : 0;
+      if (lit && !halo) { disc(qx, qy, 8.5 + lit, `rgba(${AI},.14)`); disc(qx, qy, 6 + lit, `rgba(${AI},.22)`); }
+      star(qx, qy, 3.2 + 1.6 * pulse + lit, 0.8); plate(red);
+      if (halo) return;
+      if (lit) disc(qx, qy, 0.9, '#fff');
+      for (const sx of [-3.2, 3.2]) {
+        if (shut) { seg([sx + 0.2, -28.6], [sx + 2.2, -28.6], 0.9, INK); continue; }
+        disc(sx + 1, -28.6, 2.2, '#fff'); disc(sx + 1.6, -28.6, 1.1, INK);
+      }
+      ctx.beginPath(); ctx.lineCap = 'round';
+      if (scanning) ctx.arc(1.2, -23.6, 1.2, 0, TAU); else ctx.arc(1.2, -26, 2.6, 0.2 * Math.PI, 0.8 * Math.PI);
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.stroke(); ctx.lineCap = 'butt';
+    };
+    const glow = (x, y) => { // an emitter that lights up while it reads
+      if (!scanning) return disc(x, y, 1.1, red);
+      const r = 1.3 + 0.3 * Math.sin(T * 14);
+      disc(x, y, r + 3.4, `rgba(${AI},.15)`); disc(x, y, r + 1.5, `rgba(${AI},.3)`); disc(x, y, r, red); disc(x, y, 0.5, '#fff');
+    };
+    const saucer = () => { // a flying saucer: it never touches the page, it hovers and reads from underneath
+      f.hov = (f.hov ?? 1) + ((flying ? 0 : 1) - (f.hov ?? 1)) * 0.12;
+      const y = -6 - hov(f);
+      if (grounded && !halo) { ctx.fillStyle = 'rgba(0,0,0,.13)'; ctx.beginPath(); ctx.ellipse(0, 0.4, 8, 1.3, 0, 0, TAU); ctx.fill(); }
+      leaned(() => {
+        ctx.beginPath(); ctx.ellipse(0, y - 1, 6.5, 8, 0, Math.PI, 0); ctx.closePath(); plate('#f6fafc');   // dome
+        ctx.beginPath(); ctx.ellipse(0, y, 15.5, 4.6, 0, 0, TAU); plate(SHELL);                              // hull
+        if (halo) return;
+        for (const sx of [-1.6, 2.6]) { if (shut) seg([sx - 1, y - 5.6], [sx + 1, y - 5.6], 0.8, INK); else disc(sx, y - 5.6, 1.15, INK); } // the pilot
+        for (let k = 0; k < 4; k++) disc(-10.5 + k * 7, y + 0.6 + (k % 3 ? 1 : 0), 1.05, `rgba(${AI},${0.35 + 0.65 * (0.5 + 0.5 * Math.sin(T * 5 + k * 1.6))})`);
+        ctx.fillStyle = INK; ctx.beginPath(); ctx.ellipse(0, y + 3.6, 4.2, 1.5, 0, 0, TAU); ctx.fill();
+        glow(0, y + 3.6);
+      });
+    };
+    const brain = () => leaned(() => { // a brain in a jar, on legs
+      stick([2, -36], [6.5, -42], 1.1);                                                                       // electrode
+      path([[-8.5, -13.5], [-8.5, -28]]); ctx.arc(0, -28, 8.5, Math.PI, 0); ctx.lineTo(8.5, -13.5); ctx.closePath(); plate('#f3f8fb'); // jar
+      rrect(-9.5, -14.5, 19, 4.6, 1.6); plate(INK);                                                           // base
+      if (halo) return;
+      const by = Math.sin(T * 2 + f.blink) * 0.8, B = [[-3, -27.2, 4.3], [2.8, -27.6, 4.5], [-3.4, -22.6, 3.6], [2.6, -22.4, 4], [0, -25, 4.4]];
+      for (const [x, y, r] of B) disc(x, y + by, r + 0.75, INK);
+      for (const [x, y, r] of B) disc(x, y + by, r, '#f4a9b8');
+      ctx.strokeStyle = '#c96f84'; ctx.lineWidth = 0.7;
+      for (const [x, y, r, a0] of [[-3.4, -27, 2.2, 3.4], [3, -27.4, 2.3, 5.4], [0.2, -22.4, 2.4, 0.4], [-0.2, -30.6, 5, 1.2]]) { ctx.beginPath(); ctx.arc(x, y + by, r, a0, a0 + 2.2); ctx.stroke(); }
+      for (const sx of [-0.4, 4]) {                                                                           // it has eyes, unfortunately
+        if (shut) { seg([sx - 1.3, -25 + by], [sx + 1.3, -25 + by], 0.8, INK); continue; }
+        disc(sx, -25 + by, 2, '#fff'); disc(sx + 0.6, -25 + by, 1, INK);
+      }
+      for (let k = 0; k < 3; k++) { const u = (T * 0.5 + k / 3 + f.blink) % 1; ctx.beginPath(); ctx.arc(-5.5 + k * 5.2, -16 - u * 17, 0.5 + k * 0.25, 0, TAU); ctx.strokeStyle = `rgba(90,130,160,${0.8 * (1 - u)})`; ctx.lineWidth = 0.5; ctx.stroke(); }
+      path([[-6, -31], [-6, -19]]); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.1; ctx.stroke(); // glass glint
+      glow(6.5, -42);
+    });
+    const cursor = () => leaned(() => { // the mouse pointer, off its leash
+      const X = 13.2, Y = -44, k = 1.6;
+      path([[0, 0], [0, 17], [4, 13], [7, 20], [9.5, 19], [6.5, 12], [12, 12]].map(([x, y]) => [X - x * k, Y + y * k])); ctx.closePath();
+      if (halo) { ctx.strokeStyle = PAPER; ctx.lineWidth = HALO + 2; ctx.lineJoin = 'round'; ctx.stroke(); return; }
+      ctx.fillStyle = INK; ctx.fill(); ctx.strokeStyle = PAPER; ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.stroke();
+      for (const [ex, ey] of [[9.6, -30.5], [5.2, -27.2]]) {
+        if (shut) { seg([ex - 1.5, ey], [ex + 1.5, ey], 0.9, PAPER); continue; }
+        disc(ex, ey, 2.1, '#fff'); disc(ex + 0.7, ey - 0.3, 1.05, '#111');
+      }
+      if (scanning) glow(X, Y);
+    });
+    if (K.stick) {
+      const bodyFn = { boxy: () => leaned(boxy), roller, crab, sparkle: () => leaned(sparkle), saucer, brain, cursor }[K.name];
+      for (halo of [true, false]) {
+        if (K.hip) { leg(legs[1]); leg(legs[0]); }
+        if (!K.noArms) leaned(() => arm(arms[1]));
+        bodyFn();
+        if (!K.noArms) leaned(() => arm(arms[0]));
+      }
+      ctx.restore();
+    } else {
     for (halo of [true, false]) {
       leaned(() => arm(arms[1], SHADE));
       leg(legs[1], SHADE);
@@ -933,8 +1107,9 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
       ctx.fillStyle = `rgba(${AI},${0.4 + 0.4 * pulse})`; ctx.fillRect(2.4, -31, 0.9, 0.9); // chest status light
     });
     ctx.restore();
+    }
     const k = st === 'chute' && f.open ? 0 : f.chuteT ? (T - f.chuteT) / 0.6 : 1; // canopy folds away after landing
-    if (k < 1) drawCanopy(f, f.x - scrollX, f.y - scrollY - 47 * S, k, k ? 1 : clamp((T - f.openT) / 0.25, 0.25, 1));
+    if (k < 1) drawCanopy(f, f.x - scrollX, f.y - scrollY - (14.6 - K.shy) * S, k, k ? 1 : clamp((T - f.openT) / 0.25, 0.25, 1));
   }
 
   function drawCanopy(f, hx, headY, k, grow) { // grow: 0..1 while it snaps open
@@ -945,7 +1120,7 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
     if (k === 0) { // risers down to the raised hands
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (const s of [-1, 1]) { ctx.moveTo(cx + s * rx, cy); ctx.lineTo(hx + s * 3.6 * S, headY); }
+      for (const s of [-1, 1]) { ctx.moveTo(cx + s * rx, cy); ctx.lineTo(hx + (f.dir * (lk(f).two ? 0 : lk(f).shx) + s * (3.66 + (lk(f).two ? lk(f).shx : 0))) * S, headY); }
       ctx.stroke();
     }
     const dome = new Path2D();
@@ -1073,7 +1248,7 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
     ctx.font = `11px ${MONO}`;
     const raw = f.say.raw, glyph = SPIN[Math.floor((T + f.blink) * 9) % SPIN.length], text = raw ? f.say.text : f.say.text + '…';
     const gw = raw ? 0 : ctx.measureText('✻ ').width, w = gw + ctx.measureText(text).width + 12, h = 18, bx = f.x - scrollX;
-    const x = clamp(bx - w / 2, 4, Math.max(4, innerWidth - w - 4)), y = f.y - scrollY - TOP - h - 4;
+    const x = clamp(bx - w / 2, 4, Math.max(4, innerWidth - w - 4)), y = f.y - scrollY - top(f) - h - 4;
     ctx.globalAlpha = clamp((f.say.life - age) / 0.3, 0, 1);
     ctx.fillStyle = PAPER; ctx.strokeStyle = INK; ctx.lineWidth = 1;
     rrect(x, y, w, h, 5); ctx.fill(); ctx.stroke();
@@ -1159,7 +1334,7 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
     const hw = wide ? 24 : 13, pad = wide ? 14 : 0;
     for (let i = figs.length - 1; i >= 0; i--) {
       const f = figs[i];
-      if (f.state !== 'warp' && Math.abs(px - f.x) < hw && py > f.y - TOP - pad && py < f.y + 6 + pad) return f;
+      if (f.state !== 'warp' && Math.abs(px - f.x) < hw && py > f.y - top(f) - pad && py < f.y + 6 + pad) return f;
     }
     return null;
   }
@@ -1173,7 +1348,7 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
     abort(f);
     drag = { f, id: e.pointerId, idle: T, ax: px, ay: py, s: [[px, py, e.timeStamp]] };
     f.born = T; f.scanIn = 0; // any handling restarts its stay on the page
-    Object.assign(f, { state: 'held', plat: null, goal: null, open: false, thrown: null, boost: false, vx: 0, vy: 0, pause: 0, x: px, y: py + NECK });
+    Object.assign(f, { state: 'held', plat: null, goal: null, open: false, thrown: null, boost: false, vx: 0, vy: 0, pause: 0, x: px, y: py + neck(f) });
     say(f, verb());
     root.classList.add('cb-grabbing');
     wake();
@@ -1186,7 +1361,7 @@ html.cb-grabbing,html.cb-grabbing *{cursor:grabbing!important;user-select:none;-
     const f = drag.f, s = drag.s;
     s.push([px, py, e.timeStamp]);
     while (s.length > 2 && e.timeStamp - s[0][2] > 100) s.shift();
-    f.x = px; f.y = py + NECK;
+    f.x = px; f.y = py + neck(f);
     if (Math.hypot(px - drag.ax, py - drag.ay) > 4) { // a real move (not finger jitter) interrupts its reading and restarts its stay
       abort(f); drag.idle = f.born = T; drag.ax = px; drag.ay = py;
     }
