@@ -1,15 +1,17 @@
 # skimbots
 
-AI crawlers that read your page before people do. Two small robots parachute onto the text, walk along
-the tops of the letters, and skim words off the page with a red light from the palm. Words dissolve or
-blur for a few seconds; pictures and charts get stood on and blurred. Grab a bot and throw it. After
-half a minute each one announces it has learned everything, quotes Star Trek, and flies into a small
-black hole in the margin.
+**Live demo: https://satiyap.github.io/skimbots/**
+
+Two small robots parachute onto your page and start reading it before your visitors can. They walk
+along the tops of the letters and scan the text with a red light. Scanned words dissolve or go blurry
+for a few seconds, then come back. They'll stand on your pictures and charts as well. You can pick a
+bot up and throw it. After about half a minute each one decides it has learned enough, says a Star
+Trek line and flies into a small black hole in the margin.
 
 ## What it is for
 
-Nothing. It does not scrape, index, track or phone home. Its only purpose is to troll the humans who
-stumbled onto your site, by making them watch a robot eat the sentence they were halfway through.
+Nothing useful. It doesn't collect anything and it doesn't send anything anywhere. I made it to wind
+up whoever wanders onto your site, by having a small robot eat the sentence they were in the middle of.
 
 One file, no dependencies, no build step.
 
@@ -22,8 +24,6 @@ Add one line to your page:
 ```
 
 Or copy `skimbots.js` next to your page and use `src="skimbots.js"`.
-
-Demo: https://satiyap.github.io/skimbots/
 
 It finds the main content by itself (`<main>`, else the only `<article>`, else `<body>`), takes its
 colours from the page, leaves navigation, footers, sidebars, forms and code alone, and removes
